@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+<title>CUPSHOT — Hook & Hole</title>
+<style>
+  :root{--cream:#fff1ca;--ink:#17172a;--red:#f0523c;--gold:#ffc94a;--blue:#55b7bc}
+  *{box-sizing:border-box} html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#17172a;font-family:"Trebuchet MS",Arial,sans-serif;touch-action:none}
+  canvas{display:block;width:100%;height:100%;image-rendering:auto}
+  #ui{position:fixed;inset:0;pointer-events:none;color:var(--cream);text-shadow:3px 3px 0 var(--ink)}
+  #top{position:absolute;top:18px;left:22px;display:flex;gap:22px;align-items:flex-start}
+  .stat{font-family:Georgia,serif;font-weight:900;font-size:18px;letter-spacing:1px}.hearts{font-size:28px;letter-spacing:3px;color:#ff6e62}
+  #boss{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:min(420px,42vw);text-align:center}
+  #bossName{font-family:Georgia,serif;font-size:16px;font-weight:900;letter-spacing:3px;margin-bottom:5px}#bossbar{height:14px;border:3px solid var(--ink);border-radius:20px;background:#63383d;box-shadow:0 3px 0 #b64b45}.fill{height:100%;width:100%;border-radius:20px;background:linear-gradient(90deg,#ff6f55,#ffd460);transform-origin:left}
+  #score{position:absolute;right:25px;top:18px;text-align:right}.scoreNum{font-family:Georgia,serif;font-size:32px;color:var(--gold)}
+  #hint{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);font-weight:900;font-size:14px;text-align:center;opacity:.9}
+  #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(23,23,42,.38);pointer-events:auto}
+  .card{text-align:center;background:rgba(255,241,202,.94);color:var(--ink);border:5px solid var(--ink);border-radius:50% 50% 44% 44%/12% 12% 18% 18%;padding:34px 65px 28px;box-shadow:10px 12px 0 rgba(23,23,42,.35);text-shadow:none;transform:rotate(-1deg)}
+  .card h1{font-family:Georgia,serif;font-size:clamp(42px,7vw,78px);line-height:.82;margin:0;color:#d84a3e;text-shadow:3px 3px 0 var(--ink),-2px -2px 0 var(--cream)}
+  .card h2{font-size:15px;letter-spacing:5px;margin:20px 0 8px}.card p{font-size:15px;font-weight:900;margin:10px 0 18px}.card button{pointer-events:auto;border:4px solid var(--ink);border-radius:30px;background:var(--gold);color:var(--ink);font-family:Georgia,serif;font-size:20px;font-weight:900;padding:11px 28px;cursor:pointer;box-shadow:5px 5px 0 var(--ink)}
+  .touch{position:absolute;bottom:22px;display:none;gap:10px;pointer-events:auto}.touch button{width:64px;height:64px;border:3px solid var(--ink);border-radius:50%;background:rgba(255,241,202,.78);color:var(--ink);font-size:26px;font-weight:900;box-shadow:4px 4px 0 rgba(23,23,42,.35);user-select:none}.touch button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+  #moveTouch{left:18px}#actionTouch{right:18px}#hookTouch{right:92px;background:rgba(255,201,74,.85)!important}
+  @media(pointer:coarse),(max-width:800px){.touch{display:flex}#hint{display:none}.card{padding:28px 38px}.stat{font-size:14px}.hearts{font-size:22px}#boss{top:64px;width:50vw}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas><div id="ui">
+  <div id="top"><div><div class="stat">LIVES</div><div class="hearts" id="lives">♥♥♥</div></div><div><div class="stat">SUPER</div><div id="super">●○○○○</div></div></div>
+  <div id="boss"><div id="bossName">THE HOLLERING HOLLOW</div><div id="bossbar"><div class="fill" id="bossFill"></div></div></div>
+  <div id="score"><div class="stat">SCORE</div><div class="scoreNum" id="scoreNum">000000</div></div>
+  <div id="hint">A D / ← → MOVE &nbsp; • &nbsp; SPACE / X HOOK &nbsp; • &nbsp; Z SHOOT &nbsp; • &nbsp; SHIFT DASH</div>
+  <div id="overlay"><div class="card"><h1>CUPSHOT</h1><h2>HOOK &amp; HOLE</h2><p>Hook the boss. Yank. Repeat.</p><button id="start">START FIGHT</button></div></div>
+  <div id="moveTouch" class="touch"><button data-key="left">◀</button><button data-key="right">▶</button></div>
+  <div id="hookTouch" class="touch"><button data-key="hook">⚓</button></div><div id="actionTouch" class="touch"><button data-key="shoot">●</button></div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={},touch={};addEventListener('keydown',e=>{keys[e.key.toLower?e.key.toLower():e.key]=true;if([' ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))e.preventDefault()});addEventListener('keyup',e=>keys[e.key.toLower?e.key.toLower():e.key]=false);
+document.queryAll=()=>[];document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;const on=e=>{e.prevente?.();touch[k]=true};b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true;b.setPointerCapture(e.pointerId)});b.addEventListener('pointerup',()=>touch[k]=false);b.addEventListener('pointercancel',()=>touch[k]=false)});
+const rnd=(a,b)=>a+Math.random()*(b-a),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+let running=false,startTime=0,score=0,shake=0,flash=0,hookCooldown=0,shootCooldown=0,dashTime=0,inv=0;
+const player={x:0,y:0,vx:0,vy:0,r:19,lives:3,super:0,face:1,hook:false,hookX:0,hookY:0,hookDist:0};
+let boss={x:0,y:0,r:65,hp:180,maxHp:180,phase:0,mode:0,vy:0,baseY:0,shootTimer:0,damaged:0};
+let bullets=[],enemies=[],particles=[],rings=[];
+function reset(){W=canvas.clientWidth||innerWidth;H=canvas.clientHeight||innerHeight;player.x=W*.18;player.y=H*.68;player.vx=0;player.vy=0;player.lives=3;player.super=0;boss={x:W*.78,y:H*.34,r:62,hp:180,maxHp:180,phase:0,mode:0,vy:0,baseY:H*.34,shootTimer:1,damaged:0};bullets=[];enemies=[];particles=[];rings=[];score=0;hookCooldown=0;shootCooldown=0;inv=0;updateUI()}
+reset();
+document.getElementById('start').addEventListener('click',()=>{reset();running=true;document.getElementById('overlay').style.display='none';startTime=performance.now()});
+function updateUI(){document.getElementById('lives').textContent='♥'.repeat(player.lives)+'♡'.repeat(3-player.lives);document.getElementById('scoreNum').textContent=String(score).padStart(6,'0');document.getElementById('bossFill').style.width=(boss.hp/boss.maxHp*100)+'%';document.getElementById('super').textContent='●'.repeat(player.super)+'○'.repeat(5-player.super)}
+function burst(x,y,c,n=12){for(let i=0;i<n;i++){let a=rnd(0,Math.PI*2),s=rnd(40,230);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rnd(.35,.8),max:.8,c,r:rnd(3,8)})}}
+function shoot(){if(shootCooldown>0)return;shootCooldown=.18;let dx=player.face*1,dy=0;bullets.push({x:player.x+player.face*28,y:player.y-5,vx:dx*540,vy:dy,r:7,friendly:true,life:2,c:'#ffd45d'})}
+function hook(){if(hookCooldown>0)return;hookCooldown=.85;player.hook=true;player.hookX=player.x+player.face*40;player.hookY=player.y-8;player.hookDist=0}
+function hitPlayer(){if(inv>0)return;player.lives--;inv=1.8;shake=12;flash=.25;burst(player.x,player.y,'#f0523c',20);if(player.lives<=0)gameOver(false)}
+function gameOver(win){running=false;const c=document.querySelector('.card');c.innerHTML=win?'<h1>WONDERFUL!</h1><h2>DEMON SENT HOME</h2><p>Final score '+String(score).padStart(6,'0')+'</p><button id="restart">PLAY AGAIN</button>':'<h1>KO!</h1><h2>THE HOLE GOT YOU</h2><p>Final score '+String(score).padStart(6,'0')+'</p><button id="restart">TRY AGAIN</button>';document.getElementById('overlay').style.display='flex';document.getElementById('restart').addEventListener('click',()=>location.reload())}
+let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;if(running)update(dt);draw(now/1000);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function update(dt){
+ hookCooldown-=dt;shootCooldown-=dt;inv-=dt;shake*=.85;flash-=dt;for(let p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=380*dt}particles=particles.filter(p=>p.life>0);
+ let left=keys.a||keys.arrowleft||touch.left,right=keys.d||keys.arrowright||touch.right,jump=keys.w||keys.arrowup||touch.jump,down=keys.s||keys.arrowdown;
+ if(left){player.vx-=1700*dt;player.face=-1}if(right){player.vx+=1700*dt;player.face=1}player.vx*=Math.pow(.08,dt);player.vx=cl(player.vx,-260,260);
+ if(jump&&player.y>H*.35)player.vy-=50*dt;
+ player.vy+=900*dt;player.x+=player.vx*dt;player.y+=player.vy*dt;
+ let floor=H*.82;if(player.y>floor-18){player.y=floor-18;player.vy=0;if(jump)player.vy=-520}
+ player.x=cl(player.x,32,W-32);
+ if(keys[' ']||keys.x||touch.hook)hook();if(keys.z||touch.shoot)shoot();if(keys.shift){dashTime=.12;player.vx=player.face*520}
+ if(dashTime>0){dashTime-=dt;inv=Math.max(inv,.08)}
+ if(player.hook){let speed=850*dt;player.hookDist+=speed;player.hookX=player.x+player.face*player.hookDist;player.hookY=player.y-8+Math.sin(player.hookDist*.04)*18;let dist=Math.hypot(player.hookX-boss.x,player.hookY-boss.y);if(dist<boss.r+12){damageBoss(8);player.hook=false;for(let i=0;i<8;i++)rings.push({x:boss.x,y:boss.y,r:10,life:.4,c:'#fff1ca'})}if(player.hookDist>Math.min(W*.75,520))player.hook=false}
+ boss.baseY=H*.34+Math.sin(nowish()/1.1)*25;boss.y=boss.baseY;boss.x+=((W*.78+Math.sin(nowish()*0.55)*80)-boss.x)*dt*.8;
+ boss.shootTimer-=dt;if(boss.shootTimer<=0){boss.shootTimer=boss.hp<90?.55:.9;let n=boss.hp<90?5:3;for(let i=0;i<n;i++){let a=Math.atan2(player.y-boss.y,player.x-boss.x)+(i-(n-1)/2)*.22;bullets.push({x:boss.x,y:boss.y,vx:Math.cos(a)*rnd(150,210),vy:Math.sin(a)*rnd(150,210),r:10,friendly:false,life:5,c:'#69c0c4'})}}
+ boss.damaged-=dt;
+ for(let b of bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;if(b.friendly){if(Math.hypot(b.x-boss.x,b.y-boss.y)<boss.r){b.life=0;damageBoss(3)}}else if(Math.hypot(b.x-player.x,b.y-player.y)<b.r+player.r){b.life=0;hitPlayer()}}bullets=bullets.filter(b=>b.life>0&&b.x>-50&&b.x<W+50&&b.y>-50&&b.y<H+50);
+ for(let p of rings)p.life-=dt;p.life!=null;rings=rings.filter(r=>r.life>0);for(let r of rings)r.r+=230*dt;
+ updateUI()
+}
+let _t=0;function nowish(){_t+=1/60;return _t}
+function damageBoss(d){boss.hp-=d;boss.damaged=.12;score+=d*25;shake=Math.max(shake,5);burst(boss.x+rnd(-40,40),boss.y+rnd(-40,40),'#ffc94a',7);player.super=cl(player.super+1,0,5);if(boss.hp<=0){boss.hp=0;burst(boss.x,boss.y,'#ffc94a',60);gameOver(true)}}
+function draw(t){ctx.save();if(shake>1)ctx.translate(rnd(-shake,shake),rnd(-shake,shake));
+ // sky
+ let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#76bdbe');g.addColorStop(.68,'#d9a486');g.addColorStop(1,'#7d4d57');ctx.fillStyle=g;ctx.fillRect(-20,-20,W+40,H+40);
+ // clouds and sun
+ ctx.fillStyle='rgba(255,238,190,.55)';for(let i=0;i<5;i++){let x=(i*260-t*8)% (W+300)-150,y=110+(i%3)*55;ctx.beginPath();ctx.arc(x,y,42,0,7);ctx.arc(x+55,y+8,32,0,7);ctx.arc(x-45,y+12,28,0,7);ctx.fill()}ctx.strokeStyle='#2a2942';ctx.lineWidth=5;
+ // far carnival silhouettes
+ ctx.fillStyle='#bd7d77';ctx.beginPath();ctx.moveTo(0,H*.68);for(let x=0;x<=W;x+=120){ctx.lineTo(x,H*.68-rnd(10,55));ctx.lineTo(x+60,H*.68-rnd(20,70))}ctx.lineTo(W,H*.82);ctx.closePath();ctx.fill();
+ // stage floor
+ ctx.fillStyle='#6a4b53';ctx.fillRect(0,H*.82,W,H*.18);ctx.fillStyle='#b47c72';ctx.fillRect(0,H*.82,W,10);ctx.strokeStyle='#302b43';ctx.lineWidth=3;for(let x=-50;x<W+50;x+=80){ctx.beginPath();ctx.moveTo(x,H*.82);ctx.lineTo(x+30,H);ctx.stroke()}for(let y=H*.82;y<H;y+=32){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ // boss boss face
+ ctx.save();ctx.translate(boss.x,boss.y);ctx.rotate(Math.sin(t*2)*.025);ctx.fillStyle=boss.damaged>0?'#fff1ca':'#f2b784';ctx.strokeStyle='#17172a';ctx.lineWidth=6;ctx.beginPath();ctx.ellipse(0,8,boss.r*.92,boss.r*.84,0,0,7);ctx.fill();ctx.stroke();
+ // rim/face details
+ ctx.fillStyle='#e9e0b4';ctx.beginPath();ctx.ellipse(-20,-30,14,20,-.3,0,7);ctx.ellipse(20,-30,14,20,.3,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#17172a';ctx.beginPath();ctx.ellipse(-18,-30,5,10,0,0,7);ctx.ellipse(18,-30,5,10,0,0,7);ctx.fill();ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-28,-52);ctx.quadraticCurveTo(-16,-62,-5,-53);ctx.moveTo(28,-52);ctx.quadraticCurveTo(16,-62,5,-53);ctx.stroke();
+ ctx.fillStyle='#17172a';ctx.beginPath();ctx.ellipse(0,22,38,20,0,0,Math.PI);ctx.fill();ctx.fillStyle='#d96562';ctx.beginPath();ctx.ellipse(0,27,24,10,0,0,7);ctx.fill();ctx.fillStyle='#fff1ca';for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(i*12-5,4);ctx.lineTo(i*12+5,4);ctx.lineTo(i*12+3,22);ctx.lineTo(i*12-3,22);ctx.fill()}ctx.restore();
+ // hook chain
+ if(player.hook){ctx.strokeStyle='#17172a';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(player.x,player.y-8);ctx.quadraticCurveTo((player.x+player.hookX)/2,player.y-55,player.hookX,player.hookY);ctx.stroke();ctx.strokeStyle='#d4a444';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(player.x,player.y-8);ctx.quadraticCurveTo((player.x+player.hookX)/2,player.y-55,player.hookX,player.hookY);ctx.stroke();ctx.fillStyle='#fff1ca';ctx.strokeStyle='#17172a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(player.hookX,player.hookY,9,0,7);ctx.fill();ctx.stroke()}
+ // player cuphead
+ ctx.save();ctx.translate(player.x,player.y);ctx.scale(player.face,1);if(inv>0&&Math.floor(inv*12)%2)ctx.globalAlpha=.35;ctx.rotate(Math.sin(t*7)*.015);
+ ctx.fillStyle='#17172a';ctx.beginPath();ctx.moveTo(-18,-42);ctx.quadraticCurveTo(-55,-55,-48,-85);ctx.quadraticCurveTo(-10,-92,-10,-43);ctx.fill();ctx.fillStyle='#252842';ctx.fillRect(-18,-48,36,50);ctx.fillStyle='#fff1ca';ctx.strokeStyle='#17172a';ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(0,-48,30,34,0,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#17172a';ctx.beginPath();ctx.arc(-7,-55,5,0,7);ctx.arc(10,-55,5,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(25,-48,12,8,-.2,0,7);ctx.fill();ctx.fillStyle='#e95e54';ctx.beginPath();ctx.ellipse(-2,-32,14,12,0,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#17172a';ctx.fillRect(-17,-8,12,12);ctx.fillRect(5,-8,12,12);ctx.strokeRect(-17,-8,12,12);ctx.strokeRect(5,-8,12,12);ctx.fillStyle='#fff1ca';ctx.strokeStyle='#17172a';ctx.fillRect(-20,4,40,34);ctx.strokeRect(-20,4,40,34);ctx.restore();
+ // bullets
+ for(let b of bullets){ctx.fillStyle=b.c;ctx.strokeStyle='#17172a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(b.x-b.vx*.025,b.y-b.vy*.025);ctx.lineTo(b.x-b.vx*.08,b.y-b.vy*.08);ctx.stroke()}
+ // particles/rings
+ for(let p of particles){ctx.globalAlpha=cl(p.life/p.max,0,1);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()}ctx.globalAlpha=1;for(let r of rings){ctx.strokeStyle=r.c;ctx.lineWidth=5;ctx.globalAlpha=r.life/.4;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,7);ctx.stroke()}ctx.globalAlpha=1;
+ if(flash>0){ctx.fillStyle='rgba(255,241,202,'+cl(flash/.25,0,.6)+')';ctx.fillRect(-20,-20,W+40,H+40)}ctx.restore();
+}
+})();
+</script>
+</body>
+</html>
